@@ -1,9 +1,84 @@
-import { createIcons, icons } from 'lucide';
+import {
+  createIcons,
+  AlertTriangle,
+  Archive,
+  BadgeCheck,
+  BatteryCharging,
+  Calculator,
+  Calendar,
+  Check,
+  CheckCircle,
+  CheckCircle2,
+  ChevronsLeftRight,
+  ClipboardCheck,
+  Clock,
+  Compass,
+  Cpu,
+  Disc,
+  Disc3,
+  Droplet,
+  Droplets,
+  Lock,
+  MoveHorizontal,
+  Phone,
+  ShieldCheck,
+  Sliders,
+  Snowflake,
+  Sparkles,
+  Sun,
+  SunSnow,
+  ThermometerSnowflake,
+  TrendingDown,
+  Video,
+  Warehouse,
+  Wind,
+  Wrench,
+  X,
+  Zap,
+} from 'lucide';
 import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 gsap.registerPlugin(ScrollTrigger);
+
+const USED_ICONS = {
+  AlertTriangle,
+  Archive,
+  BadgeCheck,
+  BatteryCharging,
+  Calculator,
+  Calendar,
+  Check,
+  CheckCircle,
+  CheckCircle2,
+  ChevronsLeftRight,
+  ClipboardCheck,
+  Clock,
+  Compass,
+  Cpu,
+  Disc,
+  Disc3,
+  Droplet,
+  Droplets,
+  Lock,
+  MoveHorizontal,
+  Phone,
+  ShieldCheck,
+  Sliders,
+  Snowflake,
+  Sparkles,
+  Sun,
+  SunSnow,
+  ThermometerSnowflake,
+  TrendingDown,
+  Video,
+  Warehouse,
+  Wind,
+  Wrench,
+  X,
+  Zap,
+};
 
 // Visual Car Catalog with high quality generated renders & specs
 const CAR_DATA = {
@@ -13,6 +88,7 @@ const CAR_DATA = {
     tag: 'Седан',
     volume: 4.4,
     filter: 850,
+    filterModel: 'Mann W 610/9',
     img: '/images/cars/toyota.webp',
     recommendation: '0W-20 / 5W-30 SP/GF-6'
   },
@@ -22,6 +98,7 @@ const CAR_DATA = {
     tag: 'Премиум',
     volume: 6.5,
     filter: 1300,
+    filterModel: 'Mann HU 8001 x',
     img: '/images/cars/bmw.webp',
     recommendation: '5W-30 BMW Longlife-04'
   },
@@ -31,6 +108,7 @@ const CAR_DATA = {
     tag: 'Кроссовер',
     volume: 6.8,
     filter: 1400,
+    filterModel: 'Mahle OX 380 D',
     img: '/images/cars/audi.webp',
     recommendation: '5W-30 VW 504.00 / 507.00'
   },
@@ -40,6 +118,7 @@ const CAR_DATA = {
     tag: 'Кроссовер',
     volume: 4.0,
     filter: 750,
+    filterModel: 'Hyundai/Kia 26300-35505',
     img: '/images/cars/kia.webp',
     recommendation: '5W-30 ACEA A5/B5 / C2'
   }
@@ -49,14 +128,15 @@ const OIL_DATA = {
   motul: { name: 'Motul 8100 X-cess Gen2', brand: 'Motul', price: 1150, desc: '100% синтетика (Франция)' },
   liquimoly: { name: 'Liqui Moly Molygen NG', brand: 'Liqui Moly', price: 1250, desc: 'С молибденом (Германия)' },
   mobil: { name: 'Mobil 1 ESP Formula', brand: 'Mobil 1', price: 1300, desc: 'PAO + Эстеры (Финляндия)' },
-  lukoil: { name: 'Lukoil Genesis Armortech', brand: 'Лукойл', price: 750, desc: 'Официальные допуски (РФ)' }
+  lukoil: { name: 'Лукойл Genesis Armortech', brand: 'Лукойл', price: 750, desc: 'Официальный допуск (РФ)' }
 };
 
 let currentSelectedCar = 'toyota';
 let currentSelectedOil = 'motul';
+let lenisInstance = null;
 
 export function initApp() {
-  createIcons({ icons });
+  createIcons({ icons: USED_ICONS });
 
   initSmoothScroll();
   initScrollAnimations();
@@ -66,22 +146,23 @@ export function initApp() {
   setupVisualOilSelector();
   setupAddonCheckboxes();
   setupSeasonTabs();
+  setupTouchHotspots();
   setupBookingModal();
 
-  recalculatePrice();
+  recalculatePrice(false);
 }
 
 function initSmoothScroll() {
-  const lenis = new Lenis({
+  lenisInstance = new Lenis({
     duration: 1.1,
     easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
     smoothWheel: true,
   });
 
-  lenis.on('scroll', ScrollTrigger.update);
+  lenisInstance.on('scroll', ScrollTrigger.update);
 
   gsap.ticker.add((time) => {
-    lenis.raf(time * 1000);
+    lenisInstance.raf(time * 1000);
   });
   gsap.ticker.lagSmoothing(0);
 }
@@ -157,41 +238,59 @@ function initScrollAnimations() {
   });
 
 
-  // Горизонтальный Pin-Scroll для пути клиента (Вариант 2)
+  // Горизонтальный Pin-Scroll для пути клиента: на десктопе pin-scroll, на мобильных нативный свайп
   const journeySection = document.getElementById('journey-pin-section');
+  const journeyViewport = document.getElementById('journey-viewport');
   const journeyTrack = document.getElementById('journey-track');
   const progressBar = document.getElementById('journey-progress-bar');
   const stepCounter = document.getElementById('journey-step-counter');
 
   if (journeySection && journeyTrack) {
-    const getScrollAmount = () => {
-      const trackWidth = journeyTrack.scrollWidth;
-      const viewportWidth = window.innerWidth;
-      return Math.max(0, trackWidth - viewportWidth + 140);
-    };
+    const mm = gsap.matchMedia();
 
-    gsap.to(journeyTrack, {
-      x: () => -getScrollAmount(),
-      ease: 'none',
-      scrollTrigger: {
-        trigger: journeySection,
-        start: 'top top',
-        end: () => `+=${Math.max(2000, getScrollAmount() * 1.8)}`,
-        pin: true,
-        scrub: 1,
-        anticipatePin: 1,
-        invalidateOnRefresh: true,
-        onUpdate: (self) => {
-          if (progressBar) {
-            progressBar.style.width = `${Math.round(self.progress * 100)}%`;
-          }
-          if (stepCounter) {
-            const step = Math.min(4, Math.floor(self.progress * 3.99) + 1);
-            stepCounter.textContent = `0${step} / 04`;
-          }
+    mm.add('(min-width: 768px)', () => {
+      const getScrollAmount = () => {
+        const trackWidth = journeyTrack.scrollWidth;
+        const viewportWidth = window.innerWidth;
+        return Math.max(0, trackWidth - viewportWidth + 140);
+      };
+
+      gsap.to(journeyTrack, {
+        x: () => -getScrollAmount(),
+        ease: 'none',
+        scrollTrigger: {
+          trigger: journeySection,
+          start: 'top top',
+          end: () => `+=${Math.max(2000, getScrollAmount() * 1.8)}`,
+          pin: true,
+          scrub: 1,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            if (progressBar) {
+              progressBar.style.width = `${Math.round(self.progress * 100)}%`;
+            }
+            if (stepCounter) {
+              const step = Math.min(4, Math.floor(self.progress * 3.99) + 1);
+              stepCounter.textContent = `0${step} / 04`;
+            }
+          },
         },
-      },
+      });
     });
+
+    if (journeyViewport) {
+      journeyViewport.addEventListener('scroll', () => {
+        if (window.innerWidth >= 768) return;
+        const maxScroll = journeyViewport.scrollWidth - journeyViewport.clientWidth;
+        const progress = maxScroll > 0 ? Math.min(1, Math.max(0, journeyViewport.scrollLeft / maxScroll)) : 0;
+        if (progressBar) progressBar.style.width = `${Math.round(progress * 100)}%`;
+        if (stepCounter) {
+          const step = Math.min(4, Math.floor(progress * 3.99) + 1);
+          stepCounter.textContent = `0${step} / 04`;
+        }
+      }, { passive: true });
+    }
 
     window.addEventListener('load', () => {
       ScrollTrigger.refresh();
@@ -239,6 +338,7 @@ function setupVisualCarSelector() {
   const previewName = document.getElementById('calc-active-car-name');
   const previewSub = document.getElementById('calc-active-car-sub');
   const previewSpec = document.getElementById('calc-active-car-spec');
+  const previewFilter = document.getElementById('calc-active-car-filter');
 
   carCards.forEach((card) => {
     card.addEventListener('click', () => {
@@ -267,9 +367,10 @@ function setupVisualCarSelector() {
 
       if (previewName) previewName.textContent = data.name;
       if (previewSub) previewSub.textContent = data.sub;
-      if (previewSpec) previewSpec.textContent = `Объем: ${data.volume} л • Допуск: ${data.recommendation}`;
+      if (previewSpec) previewSpec.textContent = `Допуск: ${data.recommendation}`;
+      if (previewFilter) previewFilter.textContent = `Фильтр: ${data.filterModel}`;
 
-      recalculatePrice();
+      recalculatePrice(true);
     });
   });
 }
@@ -295,11 +396,11 @@ function setupVisualOilSelector() {
 
 function setupAddonCheckboxes() {
   document.querySelectorAll('.calc-addon').forEach((cb) => {
-    cb.addEventListener('change', recalculatePrice);
+    cb.addEventListener('change', () => recalculatePrice(true));
   });
 }
 
-function recalculatePrice() {
+function recalculatePrice(showToast = true) {
   const car = CAR_DATA[currentSelectedCar] || CAR_DATA.toyota;
   const oil = OIL_DATA[currentSelectedOil] || OIL_DATA.motul;
 
@@ -357,7 +458,9 @@ function recalculatePrice() {
   if (savingsAmountEl) savingsAmountEl.textContent = `${savings.toLocaleString('ru-RU')} ₽`;
   if (promotorsPriceInlineEl) promotorsPriceInlineEl.textContent = `${total.toLocaleString('ru-RU')} ₽`;
 
-  triggerFloatingCalcToast(car.name, total);
+  if (showToast) {
+    triggerFloatingCalcToast(car.name, total);
+  }
 }
 
 let calcToastTimer = null;
@@ -505,8 +608,51 @@ function setupSeasonTabs() {
   activateSummer(false);
 }
 
+function setupTouchHotspots() {
+  const hotspots = document.querySelectorAll('[data-spot], #hero-car-stage .group');
+  hotspots.forEach((spot) => {
+    spot.classList.add('hotspot-item');
+    const tooltip = spot.querySelector('div:last-child');
+    if (tooltip) tooltip.classList.add('hotspot-tooltip');
+
+    spot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasActive = spot.classList.contains('hotspot-active');
+      hotspots.forEach((s) => s.classList.remove('hotspot-active'));
+      if (!wasActive) spot.classList.add('hotspot-active');
+    });
+  });
+
+  document.addEventListener('click', () => {
+    hotspots.forEach((s) => s.classList.remove('hotspot-active'));
+  });
+}
+
+function formatTerminalDates() {
+  const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const WEEKDAYS = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+  const keys = ['today', 'tomorrow', 'day3', 'day4'];
+  const now = new Date();
+  const result = {};
+
+  keys.forEach((key, offset) => {
+    const d = new Date(now);
+    d.setDate(now.getDate() + offset);
+    const dayNum = d.getDate();
+    const monthStr = MONTHS_SHORT[d.getMonth()];
+    const dayLabel = offset === 0 ? 'Сегодня' : offset === 1 ? 'Завтра' : WEEKDAYS[d.getDay()];
+    result[key] = {
+      btnLabel: `${dayLabel}, ${dayNum} ${monthStr}`,
+      summaryText: `${dayLabel} (${dayNum} ${monthStr})`,
+    };
+  });
+
+  return result;
+}
+
 function setupBookingModal() {
   const modal = document.getElementById('booking-modal');
+  const modalScroll = document.getElementById('booking-modal-scroll');
   const closeBtn = document.getElementById('close-modal-btn');
   const backdrop = document.getElementById('modal-backdrop');
   const form = document.getElementById('booking-form');
@@ -517,15 +663,22 @@ function setupBookingModal() {
   // Terminal UI elements
   const dateBtns = document.querySelectorAll('.terminal-date-btn');
   const bayCards = document.querySelectorAll('.terminal-bay-card');
+  const mobileBayTabs = document.querySelectorAll('.mobile-bay-tab');
   const selectedBayNameEl = document.getElementById('terminal-selected-bay-name');
   const selectedDateStrEl = document.getElementById('terminal-selected-date-str');
   const selectedTimeStrEl = document.getElementById('terminal-selected-time-str');
   const selectedDurationEl = document.getElementById('terminal-selected-duration');
+  const calcBanner = document.getElementById('terminal-calc-summary-banner');
+  const calcBannerText = document.getElementById('terminal-calc-summary-text');
 
   const srvInput = document.getElementById('modal-service-input');
   const postInput = document.getElementById('modal-post-input');
   const timeInput = document.getElementById('modal-time-input');
+  const calcInput = document.getElementById('modal-calc-input');
   const carInput = document.getElementById('terminal-car-input');
+  const phoneInput = document.getElementById('terminal-phone-input');
+
+  const DYNAMIC_DATES = formatTerminalDates();
 
   const BAY_DATA = {
     '1': {
@@ -558,144 +711,136 @@ function setupBookingModal() {
     }
   };
 
-  // Расписание слотов по дням и постам
+  // Расписание слотов по дням и постам (даты генерируются динамически от текущего дня)
   const SLOTS_SCHEDULE = {
     today: {
-      dateText: 'Сегодня (14 окт)',
+      dateText: DYNAMIC_DATES.today.summaryText,
       bays: {
         '1': {
           free: ['16:30', '17:00', '18:00', '19:15'],
           busy: ['17:30', '18:30'],
           status: 'ПОСТ СВОБОДЕН',
-          statusColor: 'text-emerald-400',
-          statusBadge: 'border-emerald-500/40',
         },
         '2': {
           free: ['17:15', '18:15', '19:30'],
           busy: ['16:00', '16:45', '20:00'],
           status: 'В РАБОТЕ (до 16:50)',
-          statusColor: 'text-blue-400',
-          statusBadge: 'border-blue-500/40',
         },
         '3': {
           free: ['16:45', '17:45', '18:30', '19:15'],
           busy: ['16:00', '17:15'],
           status: 'ПОСТ СВОБОДЕН',
-          statusColor: 'text-purple-400',
-          statusBadge: 'border-purple-500/40',
         },
         '4': {
           free: ['18:45', '19:45'],
           busy: ['16:15', '17:00', '17:45', '20:15'],
           status: 'СКЛАД И ПОСТ АКТИВНЫ',
-          statusColor: 'text-amber-400',
-          statusBadge: 'border-amber-500/40',
         }
       }
     },
     tomorrow: {
-      dateText: 'Завтра (15 окт)',
+      dateText: DYNAMIC_DATES.tomorrow.summaryText,
       bays: {
         '1': {
           free: ['09:00', '10:30', '12:00', '14:30', '16:00', '17:30', '19:00'],
           busy: ['11:15', '13:00'],
           status: 'ДОСТУПНО 7 СЛОТОВ',
-          statusColor: 'text-emerald-400',
-          statusBadge: 'border-emerald-500/40',
         },
         '2': {
           free: ['09:30', '11:00', '13:30', '15:15', '17:00', '18:45'],
           busy: ['12:15', '14:30'],
           status: 'ДОСТУПНО 6 СЛОТОВ',
-          statusColor: 'text-blue-400',
-          statusBadge: 'border-blue-500/40',
         },
         '3': {
           free: ['10:00', '11:30', '13:00', '14:45', '16:30', '18:00', '19:30'],
           busy: ['09:15'],
           status: 'ДОСТУПНО 7 СЛОТОВ',
-          statusColor: 'text-purple-400',
-          statusBadge: 'border-purple-500/40',
         },
         '4': {
           free: ['10:15', '12:00', '14:00', '16:00', '18:00'],
           busy: ['11:00', '15:00'],
           status: 'ДОСТУПНО 5 СЛОТОВ',
-          statusColor: 'text-amber-400',
-          statusBadge: 'border-amber-500/40',
         }
       }
     },
     day3: {
-      dateText: 'Пятница (16 окт)',
+      dateText: DYNAMIC_DATES.day3.summaryText,
       bays: {
         '1': {
           free: ['10:00', '11:30', '13:30', '15:00', '17:00', '18:30'],
           busy: ['09:00', '12:00', '16:30'],
           status: 'ДОСТУПНО 6 СЛОТОВ',
-          statusColor: 'text-emerald-400',
-          statusBadge: 'border-emerald-500/40',
         },
         '2': {
           free: ['10:45', '12:30', '14:15', '16:45', '18:15'],
           busy: ['09:15', '11:00'],
           status: 'ДОСТУПНО 5 СЛОТОВ',
-          statusColor: 'text-blue-400',
-          statusBadge: 'border-blue-500/40',
         },
         '3': {
           free: ['09:45', '11:15', '13:45', '15:30', '17:15', '19:00'],
           busy: ['12:30'],
           status: 'ДОСТУПНО 6 СЛОТОВ',
-          statusColor: 'text-purple-400',
-          statusBadge: 'border-purple-500/40',
         },
         '4': {
           free: ['11:00', '13:00', '15:00', '17:30'],
           busy: ['10:00', '12:00', '14:00'],
           status: 'ДОСТУПНО 4 СЛОТА',
-          statusColor: 'text-amber-400',
-          statusBadge: 'border-amber-500/40',
         }
       }
     },
     day4: {
-      dateText: 'Суббота (17 окт)',
+      dateText: DYNAMIC_DATES.day4.summaryText,
       bays: {
         '1': {
           free: ['14:00', '17:30'],
           busy: ['10:00', '11:30', '13:00', '15:30', '16:30', '18:30'],
           status: 'ВЫСОКИЙ СПРОС (2 слота)',
-          statusColor: 'text-orange-400',
-          statusBadge: 'border-orange-500/40',
         },
         '2': {
           free: ['11:45', '15:15'],
           busy: ['09:30', '10:30', '13:00', '14:00', '16:30', '18:00'],
           status: 'ВЫСОКИЙ СПРОС (2 слота)',
-          statusColor: 'text-orange-400',
-          statusBadge: 'border-orange-500/40',
         },
         '3': {
           free: ['12:00', '16:45', '19:00'],
           busy: ['09:00', '10:30', '13:30', '15:00', '18:00'],
           status: 'ОСТАЛОСЬ 3 СЛОТА',
-          statusColor: 'text-purple-400',
-          statusBadge: 'border-purple-500/40',
         },
         '4': {
           free: ['15:30'],
           busy: ['10:00', '11:30', '13:00', '14:15', '17:00', '18:30'],
           status: 'ПОСЛЕДНИЙ СЛОТ',
-          statusColor: 'text-red-400',
-          statusBadge: 'border-red-500/40',
         }
       }
     }
   };
 
+  // Проставляем актуальные даты в верхние кнопки выбора дня
+  dateBtns.forEach((btn) => {
+    const key = btn.dataset.date || 'today';
+    const dayObj = SLOTS_SCHEDULE[key];
+    const dyn = DYNAMIC_DATES[key];
+    if (!dayObj || !dyn) return;
+
+    const totalSlots = Object.values(dayObj.bays).reduce((sum, b) => sum + b.free.length, 0);
+    const countColor = key === 'today' ? 'opacity-80' : totalSlots <= 10 ? 'text-orange-400' : 'text-emerald-400';
+    btn.innerHTML = `${dyn.btnLabel} <span class="ml-1 text-[10px] ${countColor}">(${totalSlots} слотов)</span>`;
+  });
+
   let currentDateKey = 'today';
   let activeBayId = '1';
+
+  function syncMobileBayTabs() {
+    mobileBayTabs.forEach((tab) => {
+      const isSelected = tab.dataset.bay === activeBayId;
+      tab.classList.toggle('bg-orange-500', isSelected);
+      tab.classList.toggle('text-white', isSelected);
+      tab.classList.toggle('border-orange-500/50', isSelected);
+      tab.classList.toggle('bg-white/5', !isSelected);
+      tab.classList.toggle('text-slate-300', !isSelected);
+      tab.classList.toggle('border-white/10', !isSelected);
+    });
+  }
 
   function renderSlotsForCurrentDate() {
     const dayData = SLOTS_SCHEDULE[currentDateKey] || SLOTS_SCHEDULE.today;
@@ -744,7 +889,7 @@ function setupBookingModal() {
     const activeCard = document.querySelector(`.terminal-bay-card[data-bay="${activeBayId}"]`);
     const firstFreeSlot = activeCard ? activeCard.querySelector('.bay-time-slot') : null;
     const timeVal = firstFreeSlot ? firstFreeSlot.dataset.time : '16:30';
-    
+
     updateTerminalSummary(activeBayId, timeVal, dayData.dateText);
   }
 
@@ -789,19 +934,48 @@ function setupBookingModal() {
       selectedDateStrEl.textContent = dateText;
     }
 
-    // Обновляем видео внутри активного поста
+    syncMobileBayTabs();
+
+    // Обновляем карточки: на мобильных (< md) отображаем только активный пост для компактности
     bayCards.forEach(card => {
       const vid = card.querySelector('video');
-      if (card.dataset.bay === activeBayId) {
-        card.classList.remove('border-white/10');
-        card.classList.add(info.borderColor, 'border-2');
-        if (vid && vid.paused) vid.play().catch(() => {});
+      const isSelected = card.dataset.bay === activeBayId;
+      if (isSelected) {
+        card.classList.remove('border-white/10', 'hidden');
+        card.classList.add(info.borderColor, 'border-2', 'flex');
+        if (vid && modal && !modal.classList.contains('hidden') && vid.paused) {
+          vid.play().catch(() => {});
+        }
       } else {
         card.classList.remove('border-orange-500', 'border-blue-500', 'border-purple-500', 'border-amber-500', 'border-2');
-        card.classList.add('border-white/10');
+        card.classList.add('border-white/10', 'hidden', 'md:flex');
       }
     });
   }
+
+  function selectBay(bayId) {
+    const targetCard = document.querySelector(`.terminal-bay-card[data-bay="${bayId}"]`);
+    const firstFreeSlot = targetCard ? targetCard.querySelector('.bay-time-slot') : null;
+    const timeVal = firstFreeSlot ? firstFreeSlot.dataset.time : '17:00';
+
+    document.querySelectorAll('.bay-time-slot').forEach(s => {
+      s.classList.remove('active-slot', 'bg-orange-500', 'text-white', 'shadow');
+      s.classList.add('bg-white/5', 'text-slate-200');
+    });
+    if (firstFreeSlot) {
+      firstFreeSlot.classList.remove('bg-white/5', 'text-slate-200');
+      firstFreeSlot.classList.add('active-slot', 'bg-orange-500', 'text-white', 'shadow');
+    }
+
+    updateTerminalSummary(bayId, timeVal);
+  }
+
+  // Мобильные табы постов
+  mobileBayTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      selectBay(tab.dataset.bay || '1');
+    });
+  });
 
   // Переключение дней
   dateBtns.forEach(btn => {
@@ -823,29 +997,34 @@ function setupBookingModal() {
     card.addEventListener('click', (e) => {
       const clickedSlot = e.target.closest('.bay-time-slot');
       const bayId = card.dataset.bay;
-      
       if (!clickedSlot) {
-        const firstFreeSlot = card.querySelector('.bay-time-slot');
-        const timeVal = firstFreeSlot ? firstFreeSlot.dataset.time : '17:00';
-        if (firstFreeSlot) {
-          document.querySelectorAll('.bay-time-slot').forEach(s => s.classList.remove('active-slot', 'bg-orange-500', 'text-white', 'shadow'));
-          firstFreeSlot.classList.add('active-slot', 'bg-orange-500', 'text-white', 'shadow');
-        }
-        updateTerminalSummary(bayId, timeVal);
+        selectBay(bayId);
       }
     });
   });
 
-  // Первичная инициализация слушателей слотов
-  attachSlotListeners();
+  // Инициализация расписания с динамическими датами
+  renderSlotsForCurrentDate();
 
-  window.openBooking = function (serviceName = 'Экспресс-замена масла', timeEstimate = '25 мин', postStatus = 'Пост №1') {
+  window.openBooking = function (serviceName = 'Экспресс-замена масла', timeEstimate = '25 мин', postStatus = 'Пост №1', calcSummary = '') {
     if (!modal) return;
-    
+
     // Подставляем авто из калькулятора если выбрано
     if (carInput && typeof CAR_DATA !== 'undefined' && currentSelectedCar) {
       const car = CAR_DATA[currentSelectedCar];
       carInput.value = `${car.name} (${car.sub})`;
+    }
+
+    // Показываем расчёт из калькулятора, если бронь вызвана оттуда
+    if (calcBanner && calcBannerText && calcInput) {
+      if (calcSummary) {
+        calcBannerText.textContent = calcSummary;
+        calcInput.value = calcSummary;
+        calcBanner.classList.remove('hidden');
+      } else {
+        calcBanner.classList.add('hidden');
+        calcInput.value = '';
+      }
     }
 
     // Определяем пост по переданным параметрам
@@ -858,16 +1037,24 @@ function setupBookingModal() {
       targetBay = '4';
     }
 
-    updateTerminalSummary(targetBay, null, 'Сегодня (14 окт)');
+    selectBay(targetBay);
+    if (selectedDateStrEl) {
+      selectedDateStrEl.textContent = (SLOTS_SCHEDULE[currentDateKey] || SLOTS_SCHEDULE.today).dateText;
+    }
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     document.body.style.overflow = 'hidden';
+    if (lenisInstance) lenisInstance.stop();
+    if (modalScroll) modalScroll.scrollTop = 0;
 
-    // Запускаем видео на всех постах
+    // Запускаем видео только для видимых постов (на мобильных играет только активный пост)
+    const isDesktop = window.innerWidth >= 768;
     bayCards.forEach(card => {
       const v = card.querySelector('video');
-      if (v) v.play().catch(() => {});
+      if (v && (isDesktop || card.dataset.bay === activeBayId)) {
+        v.play().catch(() => {});
+      }
     });
   };
 
@@ -876,7 +1063,8 @@ function setupBookingModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
     document.body.style.overflow = '';
-    
+    if (lenisInstance) lenisInstance.start();
+
     // Ставим видео на паузу при закрытии модалки для экономии ресурсов
     bayCards.forEach(card => {
       const v = card.querySelector('video');
@@ -905,15 +1093,36 @@ function setupBookingModal() {
       const srv = btn.dataset.service || 'Экспресс-замена масла';
       const timeEst = btn.dataset.time || '25 мин';
       const postSt = btn.dataset.post || 'Пост №1';
-      window.openBooking(srv, timeEst, postSt);
+      window.openBooking(srv, timeEst, postSt, '');
     });
   });
 
   if (bookCalcBtn) {
     bookCalcBtn.addEventListener('click', () => {
       const car = CAR_DATA[currentSelectedCar];
-      const total = document.getElementById('calc-total')?.textContent || '';
-      window.openBooking(`Калькулятор: ${car.name} — ${total}`, '25 мин', 'Пост №1 (Экспресс-масло)');
+      const oil = OIL_DATA[currentSelectedOil];
+      const total = document.getElementById('calc-total')?.textContent?.trim() || '';
+      const addonsCount = document.querySelectorAll('.calc-addon:checked').length;
+      const addonsSuffix = addonsCount > 0 ? ` + ${addonsCount} доп. усл.` : '';
+      const summary = `${oil.brand} (${car.volume} л) + фильтр ${car.filterModel}${addonsSuffix} • Итого: ${total} (работа 0 ₽)`;
+      window.openBooking(`Калькулятор: ${car.name} — ${total}`, '25 мин', 'Пост №1 (Экспресс-масло)', summary);
+    });
+  }
+
+  // Мягкое автоформатирование телефона при вводе
+  if (phoneInput) {
+    phoneInput.addEventListener('input', (e) => {
+      const digits = e.target.value.replace(/\D/g, '');
+      if (!digits) return;
+      let normalized = digits;
+      if (normalized[0] === '8') normalized = '7' + normalized.slice(1);
+      if (normalized[0] !== '7') normalized = '7' + normalized;
+      let formatted = '+7';
+      if (normalized.length > 1) formatted += ` (${normalized.slice(1, 4)}`;
+      if (normalized.length >= 5) formatted += `) ${normalized.slice(4, 7)}`;
+      if (normalized.length >= 8) formatted += `-${normalized.slice(7, 9)}`;
+      if (normalized.length >= 10) formatted += `-${normalized.slice(9, 11)}`;
+      e.target.value = formatted;
     });
   }
 
@@ -928,6 +1137,14 @@ function setupBookingModal() {
       setTimeout(() => {
         submitBtn.innerHTML = orig;
         submitBtn.disabled = false;
+        const successDesc = successBox?.querySelector('p');
+        if (successDesc) {
+          const bayLabel = selectedBayNameEl?.textContent || 'Пост №1';
+          const dateLabel = selectedDateStrEl?.textContent || 'Сегодня';
+          const timeLabel = selectedTimeStrEl?.textContent || '';
+          const carLabel = carInput?.value || 'ваш автомобиль';
+          successDesc.textContent = `${bayLabel} закреплён за ${carLabel} на ${dateLabel} в ${timeLabel}. SMS с кодом въезда отправлена на указанный номер.`;
+        }
         form.classList.add('hidden');
         if (successBox) successBox.classList.remove('hidden');
       }, 700);
